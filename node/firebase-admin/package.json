@@ -1,0 +1,11 @@
+{
+  "name": "agri-nexus-firebase-admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "set-claim": "node setCustomClaim.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^11.10.0"
+  }
+}

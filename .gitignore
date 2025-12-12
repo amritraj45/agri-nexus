@@ -1,0 +1,20 @@
+# System & IDE
+.DS_Store
+.idea/
+*.iml
+
+# Dependencies
+node_modules/
+target/
+venv/
+.venv/
+.firebase_admin_service_account.json
+node/firebase-admin/serviceAccountKey.json
+
+# Sensitive Info
+.env
+
+# Logs & Models
+*.log
+*.h5
+*.pb

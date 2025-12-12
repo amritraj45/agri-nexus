@@ -1,0 +1,596 @@
+# AgriNexus MongoDB Data Schema
+
+## 🗄️ Multi-Cluster Architecture Overview
+
+The AgriNexus platform uses 7 specialized MongoDB clusters for optimal performance, scalability, and data organization:
+
+### 1. 🏠 MAIN CLUSTER (`agrinexus_main`)
+**Primary application data including users, farms, and core settings**
+
+#### Users Collection
+```javascript
+{
+  _id: ObjectId,
+  userId: String, // Unique identifier
+  email: String, // Unique, indexed
+  password: String, // Hashed
+  profile: {
+    firstName: String,
+    lastName: String,
+    phone: String,
+    avatar: String,
+    dateOfBirth: Date,
+    language: String // en, hi, ta, te, bn, mr
+  },
+  role: {
+    type: String, // 'farmer', 'user', 'admin', 'consultant'
+    permissions: [String], // Array of permission strings
+    level: Number // 1-5 access level
+  },
+  subscription: {
+    plan: String, // 'starter', 'professional', 'enterprise'
+    status: String, // 'active', 'cancelled', 'expired'
+    startDate: Date,
+    endDate: Date,
+    features: [String]
+  },
+  farms: [ObjectId], // References to farm documents
+  location: {
+    country: String,
+    state: String,
+    district: String,
+    coordinates: {
+      latitude: Number,
+      longitude: Number
+    }
+  },
+  preferences: {
+    notifications: {
+      email: Boolean,
+      sms: Boolean,
+      push: Boolean
+    },
+    language: String,
+    timezone: String,
+    units: String // 'metric', 'imperial'
+  },
+  verification: {
+    email: Boolean,
+    phone: Boolean,
+    kyc: Boolean,
+    documents: [String]
+  },
+  createdAt: Date,
+  updatedAt: Date,
+  lastLogin: Date,
+  status: String // 'active', 'suspended', 'deleted'
+}
+```
+
+#### Farms Collection
+```javascript
+{
+  _id: ObjectId,
+  farmId: String, // Unique identifier
+  owner: ObjectId, // Reference to user
+  name: String,
+  description: String,
+  location: {
+    address: String,
+    coordinates: {
+      latitude: Number,
+      longitude: Number
+    },
+    area: {
+      total: Number, // in acres/hectares
+      unit: String
+    },
+    boundaries: [[Number]], // Polygon coordinates
+    elevation: Number
+  },
+  crops: [{
+    cropId: ObjectId,
+    name: String,
+    variety: String,
+    plantingDate: Date,
+    expectedHarvest: Date,
+    area: Number,
+    status: String, // 'planted', 'growing', 'harvesting', 'harvested'
+    stage: String, // 'seedling', 'vegetative', 'flowering', 'fruiting'
+  }],
+  devices: [ObjectId], // IoT devices installed
+  soilData: {
+    type: String,
+    pH: Number,
+    nutrients: {
+      nitrogen: Number,
+      phosphorus: Number,
+      potassium: Number,
+      organic_matter: Number
+    },
+    lastTested: Date
+  },
+  irrigation: {
+    system: String, // 'drip', 'sprinkler', 'flood'
+    schedule: [{
+      time: String,
+      duration: Number,
+      zones: [String]
+    }],
+    waterSource: String
+  },
+  weather: {
+    station: String,
+    microclimate: Object
+  },
+  createdAt: Date,
+  updatedAt: Date,
+  status: String // 'active', 'inactive', 'archived'
+}
+```
+
+#### Devices Collection
+```javascript
+{
+  _id: ObjectId,
+  deviceId: String, // Unique hardware identifier
+  farmId: ObjectId, // Reference to farm
+  type: String, // 'sensor', 'irrigation', 'camera', 'weather_station'
+  model: String,
+  manufacturer: String,
+  location: {
+    coordinates: {
+      latitude: Number,
+      longitude: Number
+    },
+    zone: String,
+    description: String
+  },
+  configuration: {
+    readingInterval: Number, // in minutes
+    alertThresholds: Object,
+    calibration: Object
+  },
+  connectivity: {
+    protocol: String, // 'wifi', 'lora', 'gsm', 'ethernet'
+    signalStrength: Number,
+    lastSeen: Date
+  },
+  status: String, // 'online', 'offline', 'maintenance', 'error'
+  firmware: {
+    version: String,
+    lastUpdate: Date
+  },
+  battery: {
+    level: Number, // percentage
+    voltage: Number,
+    charging: Boolean
+  },
+  installationDate: Date,
+  warrantyExpiry: Date,
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### 2. 📊 ANALYTICS CLUSTER (`agrinexus_analytics`)
+**Business intelligence, metrics, and reporting data**
+
+#### User Activities Collection
+```javascript
+{
+  _id: ObjectId,
+  userId: ObjectId,
+  sessionId: String,
+  action: String, // 'login', 'view_dashboard', 'create_farm', 'device_interaction'
+  details: Object, // Action-specific data
+  timestamp: Date,
+  device: {
+    type: String, // 'web', 'mobile', 'tablet'
+    os: String,
+    browser: String,
+    ip: String
+  },
+  location: {
+    country: String,
+    region: String,
+    city: String
+  },
+  duration: Number, // in seconds
+  successful: Boolean
+}
+```
+
+#### System Metrics Collection
+```javascript
+{
+  _id: ObjectId,
+  metricType: String, // 'performance', 'usage', 'error', 'business'
+  timestamp: Date,
+  data: {
+    // Performance metrics
+    responseTime: Number,
+    cpuUsage: Number,
+    memoryUsage: Number,
+    diskUsage: Number,
+    
+    // Usage metrics
+    activeUsers: Number,
+    apiCalls: Number,
+    dataTransfer: Number,
+    
+    // Business metrics
+    revenue: Number,
+    newSignups: Number,
+    churnRate: Number,
+    conversionRate: Number
+  },
+  tags: [String], // For filtering and grouping
+  source: String // 'server', 'client', 'external'
+}
+```
+
+### 3. 🌐 IOT_DATA CLUSTER (`agrinexus_iot`)
+**Real-time IoT sensor readings and device telemetry**
+
+#### Sensor Readings Collection
+```javascript
+{
+  _id: ObjectId,
+  deviceId: ObjectId,
+  farmId: ObjectId,
+  sensorType: String, // 'soil_moisture', 'temperature', 'humidity', 'ph', 'ec'
+  reading: {
+    value: Number,
+    unit: String,
+    quality: Number, // 0-100 confidence score
+    calibrated: Boolean
+  },
+  location: {
+    coordinates: {
+      latitude: Number,
+      longitude: Number
+    },
+    depth: Number, // For soil sensors
+    height: Number // For atmospheric sensors
+  },
+  environmental: {
+    temperature: Number,
+    humidity: Number,
+    pressure: Number
+  },
+  timestamp: Date,
+  processed: Boolean,
+  anomaly: {
+    detected: Boolean,
+    score: Number,
+    reason: String
+  }
+}
+```
+
+#### Environmental Data Collection
+```javascript
+{
+  _id: ObjectId,
+  farmId: ObjectId,
+  timestamp: Date,
+  weather: {
+    temperature: {
+      current: Number,
+      min: Number,
+      max: Number,
+      unit: String
+    },
+    humidity: Number,
+    pressure: Number,
+    windSpeed: Number,
+    windDirection: Number,
+    precipitation: Number,
+    uvIndex: Number,
+    visibility: Number
+  },
+  soil: {
+    temperature: Number,
+    moisture: Number,
+    conductivity: Number,
+    ph: Number
+  },
+  air: {
+    quality: Number,
+    co2: Number,
+    dust: Number
+  },
+  forecast: [{
+    date: Date,
+    temperature: Object,
+    precipitation: Number,
+    conditions: String
+  }]
+}
+```
+
+### 4. 📝 LOGS CLUSTER (`agrinexus_logs`)
+**System monitoring, audit trails, and error tracking**
+
+#### System Logs Collection
+```javascript
+{
+  _id: ObjectId,
+  timestamp: Date,
+  level: String, // 'info', 'warn', 'error', 'debug'
+  service: String, // 'api', 'database', 'iot', 'ml'
+  message: String,
+  details: Object,
+  userId: ObjectId,
+  sessionId: String,
+  requestId: String,
+  stack: String, // For errors
+  tags: [String],
+  resolved: Boolean,
+  resolvedAt: Date,
+  resolvedBy: ObjectId
+}
+```
+
+#### Audit Logs Collection
+```javascript
+{
+  _id: ObjectId,
+  timestamp: Date,
+  action: String, // 'create', 'update', 'delete', 'access'
+  resource: String, // 'user', 'farm', 'device', 'setting'
+  resourceId: ObjectId,
+  userId: ObjectId,
+  userRole: String,
+  changes: {
+    before: Object,
+    after: Object,
+    fields: [String]
+  },
+  ip: String,
+  userAgent: String,
+  success: Boolean,
+  reason: String
+}
+```
+
+### 5. 🤖 ML_MODELS CLUSTER (`agrinexus_ml`)
+**AI/ML models, training data, and predictions**
+
+#### ML Models Collection
+```javascript
+{
+  _id: ObjectId,
+  modelId: String,
+  name: String,
+  type: String, // 'crop_health', 'yield_prediction', 'irrigation_optimization'
+  version: String,
+  description: String,
+  algorithm: String,
+  parameters: Object,
+  training: {
+    dataset: String,
+    startDate: Date,
+    endDate: Date,
+    accuracy: Number,
+    precision: Number,
+    recall: Number,
+    f1Score: Number
+  },
+  deployment: {
+    status: String, // 'training', 'deployed', 'deprecated'
+    deployedAt: Date,
+    endpoint: String,
+    performance: Object
+  },
+  metadata: {
+    features: [String],
+    targetVariable: String,
+    dataPreprocessing: Object
+  },
+  createdBy: ObjectId,
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+#### Predictions Collection
+```javascript
+{
+  _id: ObjectId,
+  modelId: ObjectId,
+  farmId: ObjectId,
+  predictionType: String,
+  input: Object, // Input features used
+  output: {
+    prediction: Object,
+    confidence: Number,
+    probability: Object
+  },
+  timestamp: Date,
+  feedback: {
+    actual: Object,
+    accuracy: Number,
+    providedBy: ObjectId,
+    providedAt: Date
+  },
+  used: Boolean // Whether farmer acted on prediction
+}
+```
+
+### 6. 📁 CONTENT CLUSTER (`agrinexus_content`)
+**Media files, knowledge base, and content management**
+
+#### Media Files Collection
+```javascript
+{
+  _id: ObjectId,
+  fileId: String,
+  name: String,
+  type: String, // 'image', 'video', 'document', 'audio'
+  category: String, // 'profile', 'farm', 'crop', 'disease', 'tutorial'
+  url: String,
+  metadata: {
+    size: Number, // in bytes
+    dimensions: {
+      width: Number,
+      height: Number
+    },
+    duration: Number, // for videos/audio
+    format: String,
+    quality: String
+  },
+  tags: [String],
+  uploadedBy: ObjectId,
+  uploadedAt: Date,
+  access: {
+    public: Boolean,
+    users: [ObjectId],
+    roles: [String]
+  },
+  status: String // 'processing', 'ready', 'error'
+}
+```
+
+#### Knowledge Base Collection
+```javascript
+{
+  _id: ObjectId,
+  title: String,
+  content: String,
+  category: String, // 'crop_guide', 'disease_control', 'best_practices'
+  tags: [String],
+  language: String,
+  difficulty: String, // 'beginner', 'intermediate', 'advanced'
+  media: [ObjectId], // References to media files
+  author: {
+    name: String,
+    credentials: String,
+    bio: String
+  },
+  views: Number,
+  likes: Number,
+  rating: {
+    average: Number,
+    count: Number
+  },
+  publishedAt: Date,
+  updatedAt: Date,
+  status: String // 'draft', 'published', 'archived'
+}
+```
+
+### 7. 💰 FINANCIAL CLUSTER (`agrinexus_financial`)
+**Transactions, billing, and financial data**
+
+#### Transactions Collection
+```javascript
+{
+  _id: ObjectId,
+  transactionId: String,
+  userId: ObjectId,
+  type: String, // 'subscription', 'purchase', 'refund', 'credit'
+  amount: {
+    value: Number,
+    currency: String
+  },
+  description: String,
+  status: String, // 'pending', 'completed', 'failed', 'cancelled'
+  paymentMethod: {
+    type: String, // 'card', 'upi', 'bank_transfer', 'wallet'
+    details: Object // Encrypted payment details
+  },
+  subscription: {
+    planId: String,
+    period: String, // 'monthly', 'yearly'
+    startDate: Date,
+    endDate: Date
+  },
+  tax: {
+    rate: Number,
+    amount: Number,
+    jurisdiction: String
+  },
+  invoice: {
+    number: String,
+    url: String,
+    sentAt: Date
+  },
+  createdAt: Date,
+  updatedAt: Date,
+  processedAt: Date
+}
+```
+
+#### Revenue Reports Collection
+```javascript
+{
+  _id: ObjectId,
+  period: String, // 'daily', 'weekly', 'monthly', 'yearly'
+  startDate: Date,
+  endDate: Date,
+  metrics: {
+    grossRevenue: Number,
+    netRevenue: Number,
+    subscriptions: {
+      new: Number,
+      renewals: Number,
+      cancellations: Number,
+      upgrades: Number,
+      downgrades: Number
+    },
+    plans: {
+      starter: {
+        count: Number,
+        revenue: Number
+      },
+      professional: {
+        count: Number,
+        revenue: Number
+      },
+      enterprise: {
+        count: Number,
+        revenue: Number
+      }
+    },
+    regions: Object, // Revenue by geographic region
+    churn: {
+      rate: Number,
+      revenue: Number
+    }
+  },
+  generatedAt: Date,
+  currency: String
+}
+```
+
+## 🔗 Relationships & Indexes
+
+### Primary Indexes
+- **Users**: `email`, `userId`, `role.type`, `location.country`
+- **Farms**: `farmId`, `owner`, `location.coordinates` (2dsphere)
+- **Devices**: `deviceId`, `farmId`, `type`, `status`
+- **Sensor Readings**: `deviceId`, `timestamp`, `sensorType`
+- **Transactions**: `transactionId`, `userId`, `status`, `createdAt`
+
+### Compound Indexes
+- **User Activities**: `{userId: 1, timestamp: -1}`
+- **Sensor Readings**: `{farmId: 1, sensorType: 1, timestamp: -1}`
+- **System Logs**: `{service: 1, level: 1, timestamp: -1}`
+- **Predictions**: `{farmId: 1, predictionType: 1, timestamp: -1}`
+
+## 🔒 Security & Access Control
+
+### Data Encryption
+- All sensitive fields encrypted at rest
+- Payment details fully encrypted
+- Personal information tokenized
+
+### Access Patterns
+- **Global Admin**: Full access to all clusters
+- **Regional Admin**: Limited to specific geographic regions
+- **Users**: Access only to their own data
+- **API Keys**: Cluster-specific with rate limiting
+
+This comprehensive schema supports the full AgriNexus ecosystem with scalable, secure, and efficient data organization across specialized MongoDB clusters.
